@@ -66,7 +66,7 @@ _SCHEMA_VERSION = 1
     "astrbot_plugin_memory_system",
     "沈砚清",
     "综合记忆管理系统（初级版）",
-    "1.1.0",
+    "1.1.1",
     "https://github.com/yussica1016/astrbot_plugin_memory_system",
 )
 class MemorySystemStar(Star):
