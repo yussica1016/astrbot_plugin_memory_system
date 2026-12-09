@@ -82,6 +82,8 @@ class MemorySystemStar(Star):
         os.makedirs(self.data_dir, exist_ok=True)
         self.db_path: str = os.path.join(self.data_dir, "memory.db")
         self._db_lock: asyncio.Lock = asyncio.Lock()
+        # 只允许这个用户用 /memory 指令查看和保存记忆（留空则所有人都能用）
+        self.owner_uid: str = str(self.config.get("owner_uid", "") or "").strip()
         self._init_db()
 
     # ───────── 数据库 ─────────
@@ -204,6 +206,9 @@ class MemorySystemStar(Star):
         valence: float = 0.0,
         arousal: float = 0.5,
     ) -> Dict[str, Any]:
+        content = (content or "").strip()
+        if not content:
+            raise ValueError("记忆内容不能为空")
         category = category or "daily"
         tags = _normalize_tags(tags)
         importance = max(1, min(10, int(importance)))
@@ -223,7 +228,9 @@ class MemorySystemStar(Star):
             for row in cursor.fetchall():
                 old: str = row["content"]
                 sim = _similarity_bigram_jaccard(old, content)
-                if sim >= 0.7 or content in old or old in content:
+                # 只有足够长的内容才按“包含”合并，避免“好”“开心”这种短词把不相关的记忆合到一起
+                contains = min(len(old.strip()), len(content.strip())) >= 10 and (content in old or old in content)
+                if sim >= 0.7 or contains:
                     merge_id = int(row["id"])
                     merged_content = old.strip()
                     if content.strip() not in merged_content:
@@ -396,6 +403,8 @@ class MemorySystemStar(Star):
 
     @filter.command("memory")
     async def memory_cmd(self, event: AstrMessageEvent):
+        if self.owner_uid and str(event.get_sender_id()) != self.owner_uid:
+            return
         raw_text: str = event.message_str.strip() if hasattr(event, "message_str") else ""
         text = raw_text
         if text.startswith("/"):
